@@ -1,0 +1,39 @@
+.admin-orders {
+  padding: 40px;
+  font-family: Arial, sans-serif;
+}
+
+.admin-orders h2 {
+  margin-bottom: 20px;
+  text-align: center;
+}
+
+.admin-orders table {
+  width: 100%;
+  border-collapse: collapse;
+  background-color: #fff;
+  box-shadow: 0 0 8px rgba(0,0,0,0.1);
+}
+
+.admin-orders th, .admin-orders td {
+  padding: 12px;
+  border: 1px solid #ddd;
+  text-align: left;
+}
+
+.admin-orders th {
+  background-color: #f8f8f8;
+}
+
+.admin-orders button {
+  background-color: #ff4d4f;
+  color: white;
+  border: none;
+  padding: 6px 10px;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.admin-orders button:hover {
+  background-color: #e60000;
+}

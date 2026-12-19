@@ -99,16 +99,16 @@ export default function Orders() {
 
       {result?.items.length > 0 && (
         <div className="card table-wrap">
-          <table className="table table-click">
+          <table className="table table-click table-compact">
             <thead>
               <tr>
                 <th>Order</th>
-                <th>Date</th>
-                <th>Customer</th>
-                <th className="num">Items</th>
+                <th className="sm-hidden">Customer</th>
                 <th className="num">Total</th>
-                <th>Status</th>
-                <th className="num">Action</th>
+                <th className="sm-hidden">Status</th>
+                <th className="num">
+                  <span className="sr-only">Actions</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -118,15 +118,20 @@ export default function Orders() {
                     <Link to={`/admin/orders/${o._id}`} className="row-link">
                       {o.orderNumber}
                     </Link>
+                    <div className="muted small">{dateTime(o.createdAt)}</div>
+                    <div className="sm-only">
+                      <StatusBadge status={o.status} />
+                    </div>
                   </td>
-                  <td className="muted nowrap">{dateTime(o.createdAt)}</td>
-                  <td>
+                  <td className="cell-truncate sm-hidden">
                     {o.customer?.name || "Guest"}
                     {o.customer?.email && <div className="muted small">{o.customer.email}</div>}
                   </td>
-                  <td className="num">{o.items.reduce((s, i) => s + i.quantity, 0)}</td>
-                  <td className="num">{price(o.total)}</td>
-                  <td>
+                  <td className="num nowrap">
+                    {price(o.total)}
+                    <div className="muted small">{plural(o.items.reduce((s, i) => s + i.quantity, 0), "item")}</div>
+                  </td>
+                  <td className="sm-hidden">
                     <StatusBadge status={o.status} />
                   </td>
                   <td className="num">
@@ -135,12 +140,12 @@ export default function Orders() {
                         const { label, Icon } = QUICK_ACTION[o.status];
                         return (
                           <button type="button" className="btn btn-sm btn-primary" disabled={busy === o._id} onClick={() => advance(o)} aria-label={`${label} order ${o.orderNumber}`}>
-                            {busy === o._id ? <Spinner size={14} /> : <Icon size={15} />} {label}
+                            {busy === o._id ? <Spinner size={14} /> : <Icon size={15} />} <span className="btn-label">{label}</span>
                           </button>
                         );
                       })()}
-                      <Link to={`/admin/orders/${o._id}`} className="btn btn-sm btn-ghost" aria-label={`View order ${o.orderNumber}`}>
-                        View <ChevronRight size={15} />
+                      <Link to={`/admin/orders/${o._id}`} className="btn btn-sm btn-ghost btn-icon sm-hidden" aria-label={`View order ${o.orderNumber}`} title="View order">
+                        <ChevronRight size={16} />
                       </Link>
                     </div>
                   </td>

@@ -853,6 +853,28 @@ input[type="radio"] {
 .table-click tbody tr {
   cursor: pointer;
 }
+.table-compact th,
+.table-compact td {
+  padding-left: 12px;
+  padding-right: 12px;
+}
+.table-compact td {
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+.cell-truncate {
+  max-width: 240px;
+}
+.cell-truncate,
+.cell-truncate > div {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.btn-sm.btn-icon {
+  padding-left: 6px;
+  padding-right: 6px;
+}
 .nowrap {
   white-space: nowrap;
 }
@@ -928,5 +950,33 @@ input[type="radio"] {
   h1,
   .page-head h1 {
     font-size: 1.4rem;
+  }
+}
+
+/* Compact tables on mid-size screens: drop secondary lines (e.g. customer
+   email) so the actions column stays visible. */
+@media (max-width: 1024px) {
+  .table-compact .cell-truncate > div {
+    display: none;
+  }
+}
+.sm-only {
+  display: none;
+}
+@media (max-width: 640px) {
+  .table-compact .sm-hidden {
+    display: none;
+  }
+  .table-compact .sm-only {
+    display: block;
+    margin-top: 6px;
+  }
+  .table-compact th,
+  .table-compact td {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+  .row-actions .btn-label {
+    display: none;
   }
 }

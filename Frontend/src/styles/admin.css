@@ -338,7 +338,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
-@media (max-width: 860px) {
+@media (max-width: 960px) {
   .admin {
     grid-template-columns: minmax(0, 1fr);
   }

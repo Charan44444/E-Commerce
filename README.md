@@ -1,135 +1,225 @@
-# Grocery Mart — Grocery E-Commerce Website
+# Grocery Mart
 
-A full-stack grocery shop: customers browse products, fill a cart and place
-cash-on-delivery orders; admins manage products, orders, customers and other admins.
+A full-stack online grocery store. Customers browse a catalogue, fill a cart, check out with a saved
+delivery address and track their orders. Admins manage products, stock, orders and customers from a
+dashboard.
 
-- **Frontend:** React 19 + Vite + React Router (`Frontend/`)
-- **Backend:** Node.js + Express 5 + MongoDB via Mongoose (`Backend/`)
-- **Auth:** bcrypt-hashed passwords + JSON Web Tokens (JWT)
+| Part | Stack |
+|---|---|
+| Frontend (`Frontend/`) | React 19, React Router 7, Vite, hand-written CSS design system, lucide icons, Inter font |
+| Backend (`Backend/`) | Node.js, Express 5, MongoDB with Mongoose 8 |
+| Security | bcrypt password hashing, JWT in an httpOnly cookie, role-based access, rate-limited login, helmet headers, NoSQL-injection protection |
+| Tests | `node:test` end-to-end API suite (`npm test` in `Backend/`) |
 
-## Running it locally
+---
 
-You need Node.js 18+ and MongoDB running locally (or a MongoDB Atlas URL).
+## Quick start
+
+You need **Node.js 18+** and **MongoDB** (local, or a MongoDB Atlas connection string).
 
 ```bash
 # 1. Backend
 cd Backend
-cp .env.example .env        # then edit: set MONGO_URI and a long random JWT_SECRET
+cp .env.example .env      # then set MONGO_URI and a long random JWT_SECRET
 npm install
-npm run dev                 # http://localhost:5000  (npm start = without auto-reload)
+npm run seed              # optional: adds 24 sample grocery products
+npm run create-admin -- --email you@example.com --name "Your Name" --password "YourPass123"
+npm run dev               # API on http://localhost:5000
 
 # 2. Frontend (second terminal)
 cd Frontend
 npm install
-npm run dev                 # http://localhost:5173
+npm run dev               # store on http://localhost:5173
 ```
 
-If the backend runs somewhere other than `http://localhost:5000`, create
-`Frontend/.env` with `VITE_API_URL=https://your-backend-url`.
+Open <http://localhost:5173>. Log in with the admin account you just created and you will land in
+the admin panel at `/admin`; any other sign-up is a customer.
 
-### First-time setup
+To make an existing customer an admin, run `npm run create-admin -- --email their@email.com`, or use
+**Admin → Customers → Make admin**.
 
-1. Open <http://localhost:5173/admin/signup> and create the **first admin**.
-   Anyone may create the first admin; after that only a logged-in admin can add more
-   (Dashboard → *Add Admin*).
-2. Log in at `/admin/login` → **Products** → add some products.
-3. Open <http://localhost:5173>, click *Shop Now*, create a customer account and shop.
+### Upgrading from the old version
+
+Nothing to do by hand. When the server starts it upgrades old data automatically:
+users get a role and `mobile` becomes `phone`; products get a stock count (out of stock → 0,
+otherwise 100, adjust in Admin → Products), a URL slug and a category; old orders get an order
+number, totals, status and history. Old plain-text passwords keep working and are hashed on the
+user's next login.
+
+---
+
+## What's in the app
+
+### Storefront (anyone)
+
+| Page | URL | Features |
+|---|---|---|
+| Home | `/` | Hero, category tiles, popular (featured) products, new arrivals |
+| Shop | `/shop` | Search, category filter, in-stock filter, sort by price/name/newest, pagination; filters live in the URL so results can be shared |
+| Product | `/product/:slug` | Large image, price with MRP and discount, stock status, quantity, *Add to cart* / *Buy now*, related products |
+| Cart | `/cart` | Change quantities, remove items, free-delivery progress bar; prices and stock are refreshed from the server when opened |
+| Log in / Sign up | `/login`, `/register` | Email + password; after login you return to the page you were on |
+
+The cart works without an account (it is kept in the browser); an account is needed at checkout.
+
+### Customer account (logged in)
+
+| Page | URL | Features |
+|---|---|---|
+| Checkout | `/checkout` | Pick or add a delivery address, cash on delivery, order summary |
+| My orders | `/account/orders` | All orders with status |
+| Order details | `/account/orders/:id` | Progress tracker (Placed → Confirmed → Shipped → Delivered), items, address, payment summary, *Cancel order* (until shipped), *Buy these again* |
+| Addresses | `/account/addresses` | Add, edit, delete, set default |
+| Profile & security | `/account/profile` | Edit name and phone; change password (logs out other devices) |
+
+### Admin panel (`role: admin`)
+
+| Page | URL | Features |
+|---|---|---|
+| Dashboard | `/admin` | Revenue, orders, customers, products; 7-day revenue chart; orders by status; recent orders; low-stock list |
+| Orders | `/admin/orders` | Filter by status, search by order number/customer; order page with one-click next step (Confirm → Ship → Deliver, or Cancel) |
+| Products | `/admin/products` | Search/filter, add & edit (image upload, category, unit, price, MRP, stock, featured, visible), hide/show, delete |
+| Customers | `/admin/customers` | Search, order count and total spent, make/remove admin, delete account |
+
+---
 
 ## How it works
 
-### Customer journey
+```
+Browser (React, :5173) ──/api, /uploads──▶ Vite dev proxy ──▶ Express API (:5000) ──▶ MongoDB
+```
 
-| Page | URL | What happens |
-|---|---|---|
-| Landing | `/` | Welcome page with a *Shop Now* button |
-| Sign up / Log in | `/signup`, `/login` | Creates an account / logs in; the server returns a token kept in `localStorage` |
-| Shop | `/home` | Products grouped by category, live search, add-to-cart with quantity |
-| Product | `/product/:id` | One product in detail |
-| Cart | `/cart` | Change quantities, remove items (cart lives in `localStorage`) |
-| Checkout | `/checkout` | Review and place the order (cash on delivery) |
-| My Orders | `/orders` | Past orders and their status |
+In development Vite forwards `/api` and `/uploads` to the backend, so the browser sees a single
+origin and the session cookie just works. In production the Express server serves the built React
+app itself (see *Deploying*).
 
-All pages except landing, login and signup require a customer login.
+### Authentication (JWT in an httpOnly cookie)
 
-### Admin panel
+1. `POST /api/auth/login` checks the password against its bcrypt hash.
+2. The server signs a JWT (`{ sub: userId, role }`, valid 7 days) and sets it as the `gm_session`
+   cookie: `httpOnly` (page JavaScript can't read it, so an XSS bug can't steal it), `SameSite=Lax`
+   (not sent on cross-site POSTs, which blocks CSRF) and `Secure` in production.
+3. On every request `middleware/auth.js` verifies the token and **loads the user from the
+   database**, so a deleted account, a role change or a password change takes effect immediately.
+   Tokens issued before the last password change are rejected.
+4. `requireAuth` / `requireAdmin` protect routes. The React app asks `GET /api/auth/me` on load
+   to know who is logged in and shows or hides pages accordingly.
 
-| Page | URL | What it does |
-|---|---|---|
-| Dashboard | `/admin/dashboard` | Totals: customers, products, orders, pending, revenue |
-| Products | `/admin/products` | Add, edit, delete products (name, category, price, image, in stock) |
-| Orders | `/admin/orders` | See every order, set status (Pending → Shipped → Delivered / Cancelled), delete |
-| Users | `/admin/users` | Edit or delete customer accounts (passwords are never shown) |
-| Add Admin | `/admin/signup` | Create another admin account |
+Other protections: login and register are limited to 20 attempts per IP every 15 minutes; all
+input is validated and trimmed; Mongoose `sanitizeFilter` blocks `{"$ne": null}`-style injection;
+`helmet` sets security headers; errors never leak internals.
 
-### How login works
+### Placing an order
 
-1. On login the server checks the password against its bcrypt hash and returns a
-   signed JWT (valid 7 days) containing the account id and role (`user` or `admin`).
-2. The frontend stores it and sends it as `Authorization: Bearer <token>` on every
-   protected request (see `Frontend/src/api.js`).
-3. Backend middleware (`Backend/middleware/auth.js`) verifies the token and the role.
-   If it has expired, the frontend clears it and sends you back to the login page.
+The browser sends only `{ items: [{ productId, quantity }], addressId }`. The server:
 
-### How an order is placed
+1. validates quantities (1–50 per product) and that the address belongs to the user;
+2. loads the products. **Prices come from the database**, never from the browser;
+3. **reserves stock atomically**: each product is decremented only if enough is left, so two
+   customers can never buy the last item twice (anything already reserved is rolled back on failure);
+4. adds a ₹40 delivery fee below ₹499, generates an order number like `GM-261219-4F7K2`;
+5. saves a copy of each item's name, price and unit, so later product edits don't change history.
 
-The cart sends only **product ids and quantities**. The server looks up each product,
-refuses anything missing or out of stock, takes the **price from the database**
-(so it can't be tampered with in the browser), computes the total, and stores a copy
-of each item's name and price on the order, so editing or deleting a product later
-does not change past orders.
+Cancelling (customer before shipping, or admin) returns the stock. Delivering a cash-on-delivery
+order marks it paid.
+
+### Data model
+
+| Collection | Main fields |
+|---|---|
+| `users` | name, email (unique), phone, password (bcrypt), role (`customer`/`admin`), addresses[], timestamps |
+| `products` | name, slug, description, category, price, mrp, unit, stock, image, isActive, featured, timestamps |
+| `orders` | orderNumber, user, customer {name, email, phone}, items[], subtotal, deliveryFee, total, shippingAddress, paymentMethod, paymentStatus, status, statusHistory[], timestamps |
+
+Product images are uploaded to `Backend/uploads/` (JPG/PNG/WebP/GIF, max 2 MB, random file names)
+and only their URL is stored. Products without an image show a tinted category icon.
+
+---
 
 ## API reference
 
-🔓 public · 👤 customer token · 🛡️ admin token
+🔓 anyone · 👤 logged in · 🛡️ admin. Errors are always `{ "message": "..." }` with a matching status.
 
-| Method | Path | Access | Purpose |
+| Method | Path | | Purpose |
 |---|---|---|---|
-| POST | `/api/users/signup` | 🔓 | Create customer account |
-| POST | `/api/users/login` | 🔓 | Log in → `{ token, user }` |
-| GET | `/api/users/me` | 👤 | Own profile |
-| GET | `/api/users` | 🛡️ | List customers |
-| PUT | `/api/users/:id` | 🛡️ | Edit customer (blank password = unchanged) |
-| DELETE | `/api/users/:id` | 🛡️ | Delete customer |
-| GET | `/api/products` | 🔓 | List products |
-| GET | `/api/products/:id` | 🔓 | One product |
-| POST | `/api/products` | 🛡️ | Add product |
-| PUT | `/api/products/:id` | 🛡️ | Edit product (send only the fields to change) |
-| DELETE | `/api/products/:id` | 🛡️ | Delete product |
-| POST | `/api/orders` | 👤 | Place order: `{ items: [{ productId, quantity }] }` |
-| GET | `/api/orders/mine` | 👤 | Own orders |
-| GET | `/api/orders` | 🛡️ | All orders |
-| PATCH | `/api/orders/:id/status` | 🛡️ | `{ status: "Pending" \| "Shipped" \| "Delivered" \| "Cancelled" }` |
-| DELETE | `/api/orders/:id` | 🛡️ | Delete order |
-| POST | `/api/admins/register` | 🔓 first admin, then 🛡️ | Create admin |
-| POST | `/api/admins/login` | 🔓 | Admin log in → `{ token, admin }` |
-| GET | `/api/admins/stats` | 🛡️ | Dashboard numbers |
+| POST | `/api/auth/register` | 🔓 | Create account and log in |
+| POST | `/api/auth/login` | 🔓 | Log in (sets cookie) |
+| POST | `/api/auth/logout` | 🔓 | Log out (clears cookie) |
+| GET | `/api/auth/me` | 🔓 | `{ user }`, or `{ user: null }` when logged out |
+| PATCH | `/api/account/profile` | 👤 | Update name / phone |
+| POST | `/api/account/password` | 👤 | Change password |
+| GET, POST | `/api/account/addresses` | 👤 | List / add address |
+| PUT, DELETE | `/api/account/addresses/:id` | 👤 | Edit / delete address |
+| POST | `/api/account/addresses/:id/default` | 👤 | Make default |
+| GET | `/api/products` | 🔓 | List: `q`, `category`, `sort`, `inStock`, `featured`, `page`, `limit`, `ids` (admins: `all`, `lowStock`) |
+| GET | `/api/products/categories` | 🔓 | Categories with counts |
+| GET | `/api/products/:idOrSlug` | 🔓 | One product |
+| POST, PUT, DELETE | `/api/products[/:id]` | 🛡️ | Create / update (partial) / delete |
+| POST | `/api/uploads` | 🛡️ | Upload an image (`multipart/form-data`, field `image`) → `{ url }` |
+| POST | `/api/orders` | 👤 | Place order |
+| GET | `/api/orders/mine` | 👤 | My orders |
+| GET | `/api/orders/:id` | 👤 | Order details (owner or admin) |
+| POST | `/api/orders/:id/cancel` | 👤 | Cancel own order (Pending/Confirmed) |
+| GET | `/api/orders` | 🛡️ | All orders: `status`, `q`, `page` |
+| PATCH | `/api/orders/:id/status` | 🛡️ | Move to the next status |
+| GET | `/api/admin/stats` | 🛡️ | Dashboard numbers |
+| GET | `/api/admin/users` | 🛡️ | Customers: `q`, `role`, `page` |
+| PATCH | `/api/admin/users/:id/role` | 🛡️ | Make admin / customer |
+| DELETE | `/api/admin/users/:id` | 🛡️ | Delete account |
 
-Errors always come back as `{ "message": "..." }` with a matching HTTP status.
+---
 
 ## Project structure
 
 ```
 Backend/
-  server.js               Express app: middleware, routes, error handling, DB connection
-  middleware/auth.js      JWT creation and requireUser / requireAdmin checks
-  utils/password.js       bcrypt hashing (and upgrade of old plain-text passwords)
-  utils/validate.js       input clean-up helpers
-  models/                 Mongoose schemas: User, Admin, Product, Order
-  routes/                 userRoutes, adminRoutes, productRoutes, orderRoutes
-  controllers/            productController
+  server.js            connects to MongoDB, runs migrations, starts the server
+  app.js               Express app: security middleware, routes, error handling
+  config.js            settings from .env + shop rules (delivery fee, limits)
+  migrations.js        upgrades data from older versions (safe to re-run)
+  middleware/          auth (JWT cookie, requireAuth/requireAdmin), errors
+  models/              User, Product, Order
+  routes/              auth, account, products, orders, admin, uploads
+  utils/               password hashing, validation, HTTP errors
+  scripts/             create-admin, seed
+  tests/api.test.js    end-to-end API tests (needs MongoDB; uses a throwaway DB)
 Frontend/src/
-  api.js                  fetch wrapper, token storage, image-file reader
-  context/                cart state (CartContext.jsx) and useCart hook (cart.js)
-  components/             ProtectedRoute (redirects to login when needed)
-  pages/                  customer pages
-  pages/admin/            admin pages
+  main.jsx, App.jsx    providers and routes
+  lib/                 api client, formatting & shop rules, category icons
+  context/             auth, cart, toasts & confirm dialogs
+  layouts/             store (header/footer), account, admin
+  components/          product card, modal, address form, order parts, UI kit
+  pages/               store pages, account/, admin/
+  styles/              base (tokens & components), store, admin
 ```
 
-## Known limitations / ideas for next steps
+---
 
-- Images are stored inside MongoDB as base64 text; for a real shop, upload them to
-  a file store (e.g. Cloudinary, S3) and keep only the URL.
-- No online payment: orders are cash on delivery.
-- No stock *counts*, only in-stock / out-of-stock.
-- Tokens live in `localStorage`; httpOnly cookies are safer against XSS.
-- No automated test suite or rate limiting on login yet.
+## Scripts
+
+| Where | Command | What it does |
+|---|---|---|
+| Backend | `npm run dev` | API with auto-reload |
+| Backend | `npm start` | API (production) |
+| Backend | `npm test` | API test suite (MongoDB must be running) |
+| Backend | `npm run seed` | Add sample products (skips existing names) |
+| Backend | `npm run create-admin -- --email … [--name … --password …]` | Create or promote an admin |
+| Frontend | `npm run dev` | Dev server with API proxy |
+| Frontend | `npm run build` | Production build into `Frontend/dist` |
+| Frontend | `npm run lint` | ESLint |
+
+## Deploying
+
+1. `cd Frontend && npm run build`
+2. On the server set `NODE_ENV=production`, `MONGO_URI`, `JWT_SECRET` (long and random), `PORT`.
+3. `cd Backend && npm start`. Express serves the API and the built site on one port, with
+   `Secure` cookies. Put it behind HTTPS (e.g. a reverse proxy or a platform like Render/Railway).
+4. Keep `Backend/uploads/` on persistent storage (or switch to S3/Cloudinary).
+
+## Ideas for next steps
+
+- Online payments (Razorpay/Stripe) alongside cash on delivery
+- Email/SMS notifications and "forgot password" (needs an email provider)
+- Delivery slots and serviceable PIN codes
+- Coupons, wishlists, product reviews
+- Store images in a CDN (S3, Cloudinary) instead of local disk

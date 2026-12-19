@@ -1,42 +1,62 @@
 const jwt = require("jsonwebtoken");
+const config = require("../config");
+const User = require("../models/User");
+const { unauthorized, forbidden } = require("../utils/http");
 
-const TOKEN_TTL = "7d";
+const cookieOptions = () => ({
+  httpOnly: true, // JavaScript in the page can't read it, so XSS can't steal it
+  secure: config.isProd, // HTTPS only in production
+  sameSite: "lax", // not sent on cross-site POSTs: blocks CSRF
+  path: "/",
+});
 
-const signToken = (id, role) =>
-  jwt.sign({ id: String(id), role }, process.env.JWT_SECRET, { expiresIn: TOKEN_TTL });
+const signToken = (user) =>
+  jwt.sign({ sub: String(user._id), role: user.role }, config.jwtSecret, {
+    expiresIn: config.jwtExpiresIn,
+  });
 
-// Reads "Authorization: Bearer <token>" and sets req.auth = { id, role } when valid.
-const readToken = (req) => {
-  const header = req.headers.authorization || "";
-  const [scheme, token] = header.split(" ");
-  if (scheme !== "Bearer" || !token) return null;
+const setAuthCookie = (res, user) => {
+  res.cookie(config.cookieName, signToken(user), { ...cookieOptions(), maxAge: config.cookieMaxAgeMs });
+};
+
+const clearAuthCookie = (res) => res.clearCookie(config.cookieName, cookieOptions());
+
+// Reads the session cookie and loads the user. Sets req.user (or leaves it null).
+// The role always comes from the database, so promoting or demoting someone
+// takes effect immediately.
+const authenticate = async (req, res, next) => {
+  req.user = null;
+  const token = req.cookies?.[config.cookieName];
+  if (!token) return next();
+
+  let payload;
   try {
-    return jwt.verify(token, process.env.JWT_SECRET);
+    payload = jwt.verify(token, config.jwtSecret);
   } catch {
-    return null;
+    clearAuthCookie(res);
+    return next();
   }
-};
 
-const requireRole = (...roles) => (req, res, next) => {
-  const payload = readToken(req);
-  if (!payload) {
-    return res.status(401).json({ message: "Please log in to continue" });
+  const user = await User.findById(payload.sub);
+  // Tokens issued before the last password change are no longer valid.
+  const issuedAt = payload.iat * 1000;
+  if (!user || (user.passwordChangedAt && issuedAt < user.passwordChangedAt.getTime() - 1000)) {
+    clearAuthCookie(res);
+    return next();
   }
-  if (!roles.includes(payload.role)) {
-    return res.status(403).json({ message: "You are not allowed to do this" });
-  }
-  req.auth = payload;
+  req.user = user;
   next();
 };
 
-const optionalAuth = (req, res, next) => {
-  req.auth = readToken(req);
+const requireAuth = (req, res, next) => {
+  if (!req.user) throw unauthorized();
   next();
 };
 
-module.exports = {
-  signToken,
-  requireUser: requireRole("user"),
-  requireAdmin: requireRole("admin"),
-  optionalAuth,
+const requireAdmin = (req, res, next) => {
+  if (!req.user) throw unauthorized();
+  if (req.user.role !== "admin") throw forbidden();
+  next();
 };
+
+module.exports = { authenticate, requireAuth, requireAdmin, setAuthCookie, clearAuthCookie };

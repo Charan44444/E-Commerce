@@ -1,40 +1,156 @@
-import React from "react";
-import { useNavigate } from "react-router-dom";
-import { ShoppingCart, Leaf, Truck, Star } from "lucide-react";
-import "./Home.css";
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { ArrowRight, Leaf, ShieldCheck, Truck, Wallet } from "lucide-react";
+import { api } from "../lib/api";
+import { categoryStyle } from "../lib/categories";
+import { FREE_DELIVERY_MIN, plural, price } from "../lib/format";
+import { ProductGrid, ProductGridSkeleton } from "../components/ProductCard";
+import { EmptyState } from "../components/ui";
 
-const Home = () => {
-  const navigate = useNavigate();
+export default function Home() {
+  const [categories, setCategories] = useState([]);
+  const [featured, setFeatured] = useState(null);
+  const [fresh, setFresh] = useState(null);
+
+  useEffect(() => {
+    api("/api/products/categories").then((d) => setCategories(d.categories)).catch(() => {});
+    // Featured products; if none are marked featured, show the newest instead.
+    api("/api/products?featured=1&inStock=1&limit=8")
+      .then(async (d) => setFeatured(d.items.length ? d.items : (await api("/api/products?limit=8")).items))
+      .catch(() => setFeatured([]));
+    api("/api/products?sort=newest&inStock=1&limit=4").then((d) => setFresh(d.items)).catch(() => setFresh([]));
+  }, []);
 
   return (
-    <div className="home-container">
-      <header className="hero-section">
-        <h1>Welcome to Grocery Mart 🛒</h1>
-        <p>Fresh vegetables, fruits, and daily essentials delivered to your doorstep.</p>
-        <button className="shop-now-btn" onClick={() => navigate("/login")}>
-          Shop Now
-        </button>
-      </header>
-
-      <section className="features">
-        <div className="feature">
-          <Leaf size={40} />
-          <h3>Fresh & Organic</h3>
-          <p>We deliver only the best quality farm products.</p>
-        </div>
-        <div className="feature">
-          <Truck size={40} />
-          <h3>Fast Delivery</h3>
-          <p>Get your groceries delivered within hours.</p>
-        </div>
-        <div className="feature">
-          <Star size={40} />
-          <h3>Top Rated</h3>
-          <p>Thousands of happy customers trust Grocery Mart.</p>
+    <>
+      <section className="hero">
+        <div className="container hero-inner">
+          <div className="hero-copy">
+            <span className="eyebrow">
+              <Leaf size={16} /> Farm-fresh, every day
+            </span>
+            <h1>Groceries delivered to your door, fresh and fast.</h1>
+            <p>
+              Fruits, vegetables, dairy and daily essentials at honest prices. Pay cash on delivery. Free delivery on
+              orders above {price(FREE_DELIVERY_MIN)}.
+            </p>
+            <div className="hero-cta">
+              <Link to="/shop" className="btn btn-primary btn-lg">
+                Start shopping <ArrowRight size={18} />
+              </Link>
+              <Link to="/shop?sort=price_asc" className="btn btn-ghost btn-lg">
+                Browse best prices
+              </Link>
+            </div>
+          </div>
+          <div className="hero-art" aria-hidden>
+            {["Fruits", "Vegetables", "Dairy & Eggs", "Bakery"].map((c, i) => {
+              const { Icon, bg, fg } = categoryStyle(c);
+              return (
+                <div key={c} className={`hero-tile t${i}`} style={{ background: bg, color: fg }}>
+                  <Icon size={44} strokeWidth={1.5} />
+                </div>
+              );
+            })}
+          </div>
         </div>
       </section>
-    </div>
-  );
-};
 
-export default Home;
+      <section className="container usp-row" aria-label="Why shop with us">
+        <div className="usp">
+          <Truck />
+          <div>
+            <strong>Doorstep delivery</strong>
+            <span className="muted small">Free above ₹{FREE_DELIVERY_MIN}</span>
+          </div>
+        </div>
+        <div className="usp">
+          <Leaf />
+          <div>
+            <strong>Quality checked</strong>
+            <span className="muted small">Fresh produce, carefully picked</span>
+          </div>
+        </div>
+        <div className="usp">
+          <Wallet />
+          <div>
+            <strong>Cash on delivery</strong>
+            <span className="muted small">Pay when your order arrives</span>
+          </div>
+        </div>
+        <div className="usp">
+          <ShieldCheck />
+          <div>
+            <strong>Easy cancellation</strong>
+            <span className="muted small">Cancel any time before dispatch</span>
+          </div>
+        </div>
+      </section>
+
+      {categories.length > 0 && (
+        <section className="container section">
+          <div className="section-head">
+            <h2>Shop by category</h2>
+            <Link to="/shop" className="link-arrow">
+              View all <ArrowRight size={16} />
+            </Link>
+          </div>
+          <div className="category-grid">
+            {categories.map((c) => {
+              const { Icon, bg, fg } = categoryStyle(c.name);
+              return (
+                <Link key={c.name} to={`/shop?category=${encodeURIComponent(c.name)}`} className="category-tile">
+                  <span className="category-icon" style={{ background: bg, color: fg }}>
+                    <Icon size={28} strokeWidth={1.75} />
+                  </span>
+                  <strong>{c.name}</strong>
+                  <span className="muted small">{plural(c.count, "item")}</span>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      <section className="container section">
+        <div className="section-head">
+          <h2>Popular right now</h2>
+          <Link to="/shop" className="link-arrow">
+            See more <ArrowRight size={16} />
+          </Link>
+        </div>
+        {featured === null ? (
+          <ProductGridSkeleton count={8} />
+        ) : featured.length ? (
+          <ProductGrid products={featured} />
+        ) : (
+          <EmptyState title="No products yet">Products added in the admin panel will appear here.</EmptyState>
+        )}
+      </section>
+
+      <section className="container section">
+        <div className="promo-banner">
+          <div>
+            <h2>Free delivery above {price(FREE_DELIVERY_MIN)}</h2>
+            <p>Stock up on staples and essentials and we will deliver at no extra cost.</p>
+          </div>
+          <Link to="/shop?category=Staples" className="btn btn-light btn-lg">
+            Shop staples <ArrowRight size={18} />
+          </Link>
+        </div>
+      </section>
+
+      {fresh?.length > 0 && (
+        <section className="container section">
+          <div className="section-head">
+            <h2>New arrivals</h2>
+            <Link to="/shop?sort=newest" className="link-arrow">
+              See more <ArrowRight size={16} />
+            </Link>
+          </div>
+          <ProductGrid products={fresh} />
+        </section>
+      )}
+    </>
+  );
+}

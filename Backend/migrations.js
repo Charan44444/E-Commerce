@@ -5,6 +5,7 @@ const crypto = require("crypto");
 const mongoose = require("mongoose");
 const Product = require("./models/Product");
 const Order = require("./models/Order");
+const { hashPassword } = require("./utils/password");
 
 async function runMigrations() {
   const db = mongoose.connection.db;
@@ -18,6 +19,14 @@ async function runMigrations() {
   log("users (phone)", (await users.updateMany({ mobile: { $exists: true } }, { $rename: { mobile: "phone" } })).modifiedCount);
   await users.updateMany({ profile: { $exists: true } }, { $unset: { profile: "" } });
   await users.updateMany({ addresses: { $exists: false } }, { $set: { addresses: [] } });
+
+  // Very old accounts stored passwords as plain text. Hash them, so the same
+  // password keeps working but is never readable in the database.
+  const plain = await users.find({ password: { $type: "string", $not: /^\$2[aby]\$\d{2}\$/ } }, { projection: { password: 1 } }).toArray();
+  for (const u of plain) {
+    await users.updateOne({ _id: u._id, password: u.password }, { $set: { password: await hashPassword(u.password) } });
+  }
+  log("users (password hashed)", plain.length);
 
   // Admins used to live in their own collection; they are now users with role "admin".
   const collections = (await db.listCollections({ name: "admins" }).toArray()).length;

@@ -324,6 +324,7 @@ test("migrations upgrade data from the old app", async () => {
   const u = await db.collection("users").findOne({ email: "old@x.com" });
   assert.equal(u.role, "customer");
   assert.equal(u.phone, "9999999999");
+  assert.match(u.password, /^\$2[aby]\$/, "plain-text password is hashed by the migration");
   const p = await db.collection("products").findOne({ name: "Old Tomato" });
   assert.equal(p.stock, 100);
   assert.equal(p.isActive, true);
@@ -335,7 +336,5 @@ test("migrations upgrade data from the old app", async () => {
   assert.match(o.orderNumber, /^GM-/);
 
   const r = await client()("POST", "/api/auth/login", { email: "old@x.com", password: "plain1" });
-  assert.equal(r.status, 200, "plain-text password still works once, then is hashed");
-  const after = await db.collection("users").findOne({ email: "old@x.com" });
-  assert.match(after.password, /^\$2[aby]\$/);
+  assert.equal(r.status, 200, "the same password still works after hashing");
 });

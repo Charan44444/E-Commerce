@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Boxes, Eye, EyeOff, Pencil, Plus, Search, Star, Trash2 } from "lucide-react";
 import { api, qs } from "../../lib/api";
-import { price } from "../../lib/format";
+import { price, plural } from "../../lib/format";
 import { useUI } from "../../context/hooks";
 import Modal from "../../components/Modal";
 import { Alert, EmptyState, Pagination, ProductImage, Spinner } from "../../components/ui";
@@ -84,7 +84,7 @@ export default function Products() {
       <div className="page-head">
         <div>
           <h1>Products</h1>
-          {result && <span className="muted">{result.total} products</span>}
+          {result && <span className="muted">{plural(result.total, "product")}</span>}
         </div>
         <button className="btn btn-primary" onClick={() => setEditing("new")}>
           <Plus size={16} /> Add product

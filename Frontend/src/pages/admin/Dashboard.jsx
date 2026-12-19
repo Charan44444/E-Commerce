@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertTriangle, ArrowRight, Boxes, IndianRupee, Package, Users } from "lucide-react";
 import { api } from "../../lib/api";
-import { compactNumber, compactPrice, date, price } from "../../lib/format";
+import { compactNumber, compactPrice, date, price, plural } from "../../lib/format";
 import { Alert, PageLoader, ProductImage, StatusBadge } from "../../components/ui";
 
 const StatTile = ({ icon: Icon, label, value, to }) => (
@@ -61,7 +61,7 @@ function RevenueChart({ days }) {
                 <div className="chart-tooltip">
                   <strong>{date(d.date)}</strong>
                   <span>{price(d.revenue)}</span>
-                  <span className="muted">{d.orders} orders</span>
+                  <span className="muted">{plural(d.orders, "order")}</span>
                 </div>
               )}
               <span className="bar-label">{label(d.date)}</span>

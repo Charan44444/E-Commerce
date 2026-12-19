@@ -37,8 +37,8 @@ const PRODUCTS = [
   P("Household", "Dishwash Liquid", "750 ml", 129, 149, 40, "Lemon-powered dishwash liquid that cuts grease fast."),
 ];
 
-(async () => {
-  await mongoose.connect(config.mongoUri);
+// Adds any missing products; returns how many were added. (Expects an open connection.)
+async function seedProducts() {
   let added = 0;
   for (const data of PRODUCTS) {
     const exists = await Product.exists({ name: new RegExp(`^${data.name}$`, "i") });
@@ -46,9 +46,20 @@ const PRODUCTS = [
     await Product.create({ ...data, mrp: data.mrp ?? undefined });
     added++;
   }
-  console.log(`✅ Added ${added} product(s); ${PRODUCTS.length - added} already existed.`);
-  await mongoose.disconnect();
-})().catch((err) => {
-  console.error("❌", err.message);
-  process.exit(1);
-});
+  return added;
+}
+
+module.exports = { seedProducts, PRODUCTS };
+
+// Run directly: npm run seed
+if (require.main === module) {
+  (async () => {
+    await mongoose.connect(config.mongoUri);
+    const added = await seedProducts();
+    console.log(`✅ Added ${added} product(s); ${PRODUCTS.length - added} already existed.`);
+    await mongoose.disconnect();
+  })().catch((err) => {
+    console.error("❌", err.message);
+    process.exit(1);
+  });
+}

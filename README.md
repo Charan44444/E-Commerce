@@ -23,6 +23,7 @@ cd Backend
 cp .env.example .env      # then set MONGO_URI and a long random JWT_SECRET
 npm install
 npm run seed              # optional: adds 24 sample grocery products
+npm run demo              # optional: products + demo accounts + 2 months of orders
 npm run create-admin -- --email you@example.com --name "Your Name" --password "YourPass123"
 npm run dev               # API on http://localhost:5000
 
@@ -203,6 +204,7 @@ Frontend/src/
 | Backend | `npm start` | API (production) |
 | Backend | `npm test` | API test suite (MongoDB must be running) |
 | Backend | `npm run seed` | Add sample products (skips existing names) |
+| Backend | `npm run demo` | Demo data: products, admin `admin@example.com` / `Admin@1234`, 10 customers (e.g. `ananya@example.com` / `Demo@1234`) with addresses, ~2 months of orders. Adds only; run once more and nothing is duplicated |
 | Backend | `npm run create-admin -- --email … [--name … --password …]` | Create or promote an admin |
 | Frontend | `npm run dev` | Dev server with API proxy |
 | Frontend | `npm run build` | Production build into `Frontend/dist` |

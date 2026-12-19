@@ -4,7 +4,22 @@
 //   npm run seed
 const mongoose = require("mongoose");
 const config = require("../config");
+const fs = require("fs");
+const path = require("path");
 const Product = require("../models/Product");
+const { UPLOAD_DIR } = require("../routes/uploads");
+
+// Photos in Backend/seed-images (credits in seed-images/CREDITS.md), by product name.
+const IMAGES_DIR = path.join(__dirname, "..", "seed-images");
+const IMAGES = {
+  "banana robusta": "banana", "shimla apple": "apple", "alphonso mango": "mango", pomegranate: "pomegranate",
+  "tomato hybrid": "tomato", tomatoes: "tomatoes-loose", tomato: "tomatoes-loose", onion: "onion", potato: "potato",
+  "fresh spinach": "spinach", spinach: "spinach", "green capsicum": "capsicum", brinjal: "brinjal", eggplant: "brinjal",
+  "toned milk": "milk", "farm fresh eggs": "eggs", paneer: "paneer", curd: "curd",
+  "whole wheat bread": "bread", "butter croissant": "croissant", "basmati rice": "rice", "whole wheat atta": "atta",
+  "toor dal": "dal", "sunflower oil": "oil", "salted potato chips": "chips", "roasted almonds": "almonds",
+  "assam tea": "tea", "orange juice": "orange-juice", "dishwash liquid": "dishwash",
+};
 
 const P = (category, name, unit, price, mrp, stock, description, featured = false) => ({
   category, name, unit, price, mrp, stock, description, featured,
@@ -49,14 +64,32 @@ async function seedProducts() {
   return added;
 }
 
-module.exports = { seedProducts, PRODUCTS };
+// Gives a photo to every product that has none and whose name has one above.
+// Products that already have an image (e.g. uploaded by an admin) are left alone.
+async function attachImages() {
+  fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+  let attached = 0;
+  for (const p of await Product.find({ image: mongoose.trusted({ $in: ["", null] }) })) {
+    const file = IMAGES[p.name.trim().toLowerCase()];
+    if (!file) continue;
+    const target = `demo-${file}.webp`;
+    fs.copyFileSync(path.join(IMAGES_DIR, `${file}.webp`), path.join(UPLOAD_DIR, target));
+    p.image = `/uploads/${target}`;
+    await p.save();
+    attached++;
+  }
+  return attached;
+}
+
+module.exports = { seedProducts, attachImages, PRODUCTS };
 
 // Run directly: npm run seed
 if (require.main === module) {
   (async () => {
     await mongoose.connect(config.mongoUri);
     const added = await seedProducts();
-    console.log(`✅ Added ${added} product(s); ${PRODUCTS.length - added} already existed.`);
+    const photos = await attachImages();
+    console.log(`✅ Added ${added} product(s); ${PRODUCTS.length - added} already existed. Photos added to ${photos}.`);
     await mongoose.disconnect();
   })().catch((err) => {
     console.error("❌", err.message);

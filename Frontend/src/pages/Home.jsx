@@ -6,6 +6,12 @@ import { categoryStyle } from "../lib/categories";
 import { FREE_DELIVERY_MIN, plural, price } from "../lib/format";
 import { ProductGrid, ProductGridSkeleton } from "../components/ProductCard";
 import { EmptyState } from "../components/ui";
+import bananaPhoto from "../assets/photos/banana.webp";
+import tomatoPhoto from "../assets/photos/tomato.webp";
+import milkPhoto from "../assets/photos/milk.webp";
+import croissantPhoto from "../assets/photos/croissant.webp";
+
+const HERO_PHOTOS = [bananaPhoto, tomatoPhoto, milkPhoto, croissantPhoto];
 
 export default function Home() {
   const [categories, setCategories] = useState([]);
@@ -44,14 +50,9 @@ export default function Home() {
             </div>
           </div>
           <div className="hero-art" aria-hidden>
-            {["Fruits", "Vegetables", "Dairy & Eggs", "Bakery"].map((c, i) => {
-              const { Icon, bg, fg } = categoryStyle(c);
-              return (
-                <div key={c} className={`hero-tile t${i}`} style={{ background: bg, color: fg }}>
-                  <Icon size={44} strokeWidth={1.5} />
-                </div>
-              );
-            })}
+            {HERO_PHOTOS.map((src, i) => (
+              <img key={src} className={`hero-tile t${i}`} src={src} alt="" width="200" height="200" />
+            ))}
           </div>
         </div>
       </section>
@@ -97,12 +98,16 @@ export default function Home() {
           </div>
           <div className="category-grid">
             {categories.map((c) => {
-              const { Icon, bg, fg } = categoryStyle(c.name);
+              const { Icon, bg, fg, photo } = categoryStyle(c.name);
               return (
                 <Link key={c.name} to={`/shop?category=${encodeURIComponent(c.name)}`} className="category-tile">
-                  <span className="category-icon" style={{ background: bg, color: fg }}>
-                    <Icon size={28} strokeWidth={1.75} />
-                  </span>
+                  {photo ? (
+                    <img className="category-icon" src={photo} alt="" loading="lazy" width="64" height="64" />
+                  ) : (
+                    <span className="category-icon" style={{ background: bg, color: fg }}>
+                      <Icon size={28} strokeWidth={1.75} />
+                    </span>
+                  )}
                   <strong>{c.name}</strong>
                   <span className="muted small">{plural(c.count, "item")}</span>
                 </Link>

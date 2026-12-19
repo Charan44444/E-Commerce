@@ -135,6 +135,11 @@ order marks it paid.
 Product images are uploaded to `Backend/uploads/` (JPG/PNG/WebP/GIF, max 2 MB, random file names)
 and only their URL is stored. Products without an image show a tinted category icon.
 
+The demo product photos live in `Backend/seed-images/`; `npm run seed` / `npm run demo` copy them into
+`uploads/` and attach them to products that have no image yet. They come from Wikimedia Commons under
+public-domain / CC licences, with credits in `Backend/seed-images/CREDITS.md`. Replace them with
+your own photos before using the store commercially.
+
 ---
 
 ## API reference

@@ -14,7 +14,7 @@ const User = require("../models/User");
 const Product = require("../models/Product");
 const Order = require("../models/Order");
 const { hashPassword } = require("../utils/password");
-const { seedProducts } = require("./seed");
+const { seedProducts, attachImages } = require("./seed");
 
 const ADMIN_PASSWORD = "Admin@1234";
 const CUSTOMER_PASSWORD = "Demo@1234";
@@ -158,7 +158,7 @@ async function ensureUser({ name, email, phone, role, password, addresses = [], 
   await mongoose.syncIndexes();
 
   const addedProducts = await seedProducts();
-  console.log(`Products: ${addedProducts} added`);
+  console.log(`Products: ${addedProducts} added, photos attached to ${await attachImages()}`);
 
   let createdUsers = 0;
   for (const a of ADMINS) {
@@ -206,6 +206,19 @@ async function ensureUser({ name, email, phone, role, password, addresses = [], 
     await Order.collection.insertMany(orders);
     console.log(`Orders: ${orders.length} added`);
   }
+
+  // Orders keep a copy of each item's image; fill in photos for items saved without one.
+  const withPhoto = await Product.find({ image: mongoose.trusted({ $nin: ["", null] }) }, "image").lean();
+  let fixedItems = 0;
+  for (const p of withPhoto) {
+    const r = await Order.collection.updateMany(
+      { items: { $elemMatch: { product: p._id, image: { $in: ["", null] } } } },
+      { $set: { "items.$[it].image": p.image } },
+      { arrayFilters: [{ "it.product": p._id, "it.image": { $in: ["", null] } }] }
+    );
+    fixedItems += r.modifiedCount;
+  }
+  if (fixedItems) console.log(`Orders: photos filled in for ${fixedItems} order item(s)`);
 
   console.log(`
 Demo logins (open http://localhost:5173/login)

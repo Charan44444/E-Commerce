@@ -1,40 +1,38 @@
-const express = require("express");
-const router = express.Router();
-const Order = require("../models/Order");
+const mongoose = require("mongoose");
 
-router.post("/", async (req, res) => {
-  try {
-    const { user, items } = req.body;
+const orderSchema = new mongoose.Schema(
+  {
+    // Display name of the customer, kept so old orders still read correctly
+    // even if the account is later edited or deleted.
+    user: {
+      type: String,
+      required: true,
+      default: "Guest",
+    },
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    userEmail: { type: String, default: "" },
+    items: [
+      {
+        product: { type: mongoose.Schema.Types.ObjectId, ref: "Product" },
+        name: { type: String, required: true },
+        price: { type: Number, required: true },
+        quantity: { type: Number, required: true, min: 1 },
+      },
+    ],
+    total: {
+      type: Number,
+      required: true,
+    },
+    status: {
+      type: String,
+      enum: ["Pending", "Shipped", "Delivered", "Cancelled"],
+      default: "Pending",
+    },
+  },
+  { timestamps: true }
+);
 
-    const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+orderSchema.statics.STATUSES = ["Pending", "Shipped", "Delivered", "Cancelled"];
 
-    const newOrder = new Order({ user, items, total });
-    await newOrder.save();
-
-    res.status(201).json({ message: "Order placed", order: newOrder });
-  } catch (error) {
-    console.error("Order Error:", error);
-    res.status(500).json({ message: "Failed to place order" });
-  }
-});
-
-// Get All Orders
-router.get("/", async (req, res) => {
-  try {
-    const orders = await Order.find().sort({ createdAt: -1 });
-    res.json(orders);
-  } catch (error) {
-    res.status(500).json({ message: "Failed to fetch orders" });
-  }
-});
-
-router.delete("/:id", async (req, res) => {
-  try {
-    await Order.findByIdAndDelete(req.params.id);
-    res.json({ message: "Order deleted" });
-  } catch (error) {
-    res.status(500).json({ message: "Failed to delete order" });
-  }
-});
-
-module.exports = router;
+const Order = mongoose.model("Order", orderSchema);
+module.exports = Order;
